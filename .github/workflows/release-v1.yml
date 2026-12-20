@@ -1,0 +1,72 @@
+name: Prepare Galaxy Journey v1.0.0 release
+
+# Explicit one-time promotion of the owner-tested Windows build.
+# Normal main pushes must never publish releases.
+on:
+  push:
+    branches: [release/v1.0.0]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: galaxy-journey-release-v1
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VALIDATED_RUN: '50625292683'
+      VALIDATED_SHA: '306d038e8ac8e482cea4907e860dd57ab2b10e5f'
+      TAG: v1.0.0
+      PACKAGE: GalaxyJourney-1.0-windows-x64
+    steps:
+      - name: Fetch and verify the owner-tested artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$VALIDATED_RUN" |
+            jq -e --arg sha "$VALIDATED_SHA" '.head_sha == $sha and .head_branch == "main" and .conclusion == "success"'
+          mkdir package
+          gh run download "$VALIDATED_RUN" --name "$PACKAGE" --dir package
+          cd package
+          sha256sum --check "$PACKAGE.zip.sha256"
+          unzip -tq "$PACKAGE.zip"
+          unzip -Z1 "$PACKAGE.zip" | grep -Fx 'GalaxyJourney/GalaxyJourney.exe'
+      - name: Create draft release without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Refuse to overwrite any existing release or tag.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" |
+            jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)'
+          cat > notes.md <<'NOTES'
+          ## Galaxy Journey 1.0.0 — Desktop Edition
+
+          Pilot Vega through an endless procedurally generated tile corridor across seven space environments. Four flight difficulty levels, records, pilot progression, glossy menus, original music and sound effects.
+
+          ### Download and play
+          Download `GalaxyJourney-1.0-windows-x64.zip`, extract the entire folder, and launch `GalaxyJourney.exe`. No Python installation is required. Keep the `_internal` directory. A compatible OpenGL driver is required; the executable is unsigned.
+
+          **Controls:** Left / A / Q and Right / D to steer; Escape to pause or resume. Enter or Space retries after a crash. Mouse and touch steering are also supported.
+
+          ### Validation
+          60 unit tests, packaged headless verification, and a successful Windows graphical test by the project owner. The Windows ZIP is the exact artifact of [the validated CI run](https://github.com/DedeAssann/Galaxy-Journey/actions/runs/50625292683). The accompanying SHA-256 file verifies download integrity.
+
+          [Screenshots and documentation](https://github.com/DedeAssann/Galaxy-Journey/tree/306d038e8ac8e482cea4907e860dd57ab2b10e5f) · [Asset notices](https://github.com/DedeAssann/Galaxy-Journey/blob/306d038e8ac8e482cea4907e860dd57ab2b10e5f/ASSET_NOTICES.md)
+
+          The source code is MIT-licensed; artistic assets and third-party components have separate notices.
+          NOTES
+          gh release create "$TAG" --target "$VALIDATED_SHA" --draft \
+            --title "Galaxy Journey 1.0.0 — Desktop Edition" --notes-file notes.md \
+            "package/$PACKAGE.zip" "package/$PACKAGE.zip.sha256"
