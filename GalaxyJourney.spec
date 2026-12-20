@@ -1,7 +1,13 @@
 # PyInstaller native one-folder build. Run through build_release.py.
 from pathlib import Path
+import os
 import sys
 from importlib.metadata import distributions
+# PyInstaller imports collected packages during Windows DLL discovery.
+# Do not create a real Kivy window in the build process (CI may expose only
+# OpenGL 1.1). The actual SDL2 provider is explicitly bundled below.
+# This environment setting belongs to PyInstaller, not the frozen executable.
+os.environ["KIVY_WINDOW"] = "none"
 from kivy.tools.packaging.pyinstaller_hooks import get_deps_minimal, hookspath
 
 root = Path(SPECPATH).resolve()

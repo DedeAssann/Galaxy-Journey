@@ -57,6 +57,13 @@ The Windows build requires native Windows validation. Use `--verify-bundle`
 on the executable for a headless self-check and `--self-test` for an isolated
 graphical check. See [release notes](RELEASE_NOTES.md).
 
+The Windows GitHub Actions job builds without opening a graphics window:
+PyInstaller's dependency discovery runs with Kivy window providers disabled,
+while SDL2 and the native graphics libraries are still bundled for normal
+gameplay. CI runs the unit tests and the headless bundle verification before
+publishing the ZIP and checksum. The graphical self-test remains a local check
+on a machine with a supported graphics driver.
+
 ## Controls
 
 | Key / action | Effect |
